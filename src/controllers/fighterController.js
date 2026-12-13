@@ -1,97 +1,104 @@
+import prisma from "../utils/prismaClient.js";
 import { SendSuccess } from "../utils/response.js";
 
-// Temporary Fighters
-let fighters = [
-    { id: 1, name: "Sarah", hp: 100, atk: 19, sp_atk: "Earth", type: "Ally" },
-    { id: 2, name: "Joreili", hp: 200, atk: 100, sp_atk: "Fire", type: "Ally" },
-    { id: 3, name: "Goblino", hp: 100, atk: 10, sp_atk: "Earth", type: "Enemy" },
-    { id: 4, name: "Kobolite", hp: 60, atk: 15, sp_atk: "Fire", type: "Enemy" },
-];
-
-export default class Fighter {
-    static GetAllFighters = (req, res, next) => {
+export default class FighterController {
+    static async GetAll(req, res, next) {
         try {
+            const { type } = req.query;
+            const where = type && type !== "All" ? { type: { name: type } } : {};
+
+            const fighters = await prisma.fighter.findMany({
+                where,
+                include: { type: true },
+                orderBy: { id: "asc" },
+            });
+
             return SendSuccess(res, 200, "Fighters retrieved", fighters);
         } catch (error) {
             next(error);
         }
-    };
+    }
 
-    static GetFighterById = (req, res, next) => {
+    static async GetById(req, res, next) {
         try {
             const searchId = Number(req.params.id);
-            const fighter = fighters.find((f) => f.id === searchId);
+            if (!Number.isInteger(searchId)) {
+                const err = new Error("Invalid fighter ID");
+                err.statusCode = 400;
+                throw err;
+            }
+
+            const fighter = await prisma.fighter.findUnique({
+                where: { id: searchId },
+                include: { type: true },
+            });
+
             if (!fighter) {
                 const err = new Error("Fighter not found");
                 err.statusCode = 404;
                 throw err;
             }
+
             return SendSuccess(res, 200, "Fighter retrieved", fighter);
         } catch (error) {
             next(error);
         }
-    };
+    }
 
-    static CreateFighter = (req, res, next) => {
+    static async Create(req, res, next) {
         try {
-            const { name, hp, atk, sp_atk, type } = req.body;
-            if (!name || !hp || !atk || !sp_atk || !type) {
-                const err = new Error("All fighter fields are required");
-                err.statusCode = 400;
-                throw err;
-            }
+            const { name, hp, atk, sp_atk, typeId } = req.body;
 
-            const newFighter = {
-                id: Date.now(),
-                name: String(name).trim(),
-                hp: Number(hp),
-                atk: Number(atk),
-                sp_atk,
-                type,
-            };
-            fighters.push(newFighter);
+            const newFighter = await prisma.fighter.create({
+                data: {
+                    name: String(name).trim(),
+                    hp: Number(hp),
+                    atk: Number(atk),
+                    sp_atk,
+                    typeId: Number(typeId),
+                },
+                include: { type: true },
+            });
+
             return SendSuccess(res, 201, "Fighter created", newFighter);
         } catch (error) {
             next(error);
         }
-    };
+    }
 
-    static UpdateFighter = (req, res, next) => {
+    static async Update(req, res, next) {
         try {
             const searchId = Number(req.params.id);
-            const index = fighters.findIndex((f) => f.id === searchId);
-            if (index === -1) {
-                const err = new Error("Fighter not found");
-                err.statusCode = 404;
-                throw err;
-            }
+            const { name, hp, atk, sp_atk, typeId } = req.body;
 
-            fighters[index] = {
-                ...fighters[index],
-                ...req.body,
-                id: fighters[index].id,
-            };
-            return SendSuccess(res, 200, "Fighter updated", fighters[index]);
+            const updatedFighter = await prisma.fighter.update({
+                where: { id: searchId },
+                data: {
+                    name: name !== undefined ? String(name).trim() : undefined,
+                    hp: hp !== undefined ? Number(hp) : undefined,
+                    atk: atk !== undefined ? Number(atk) : undefined,
+                    sp_atk,
+                    typeId: typeId !== undefined ? Number(typeId) : undefined,
+                },
+                include: { type: true },
+            });
+
+            return SendSuccess(res, 200, "Fighter updated", updatedFighter);
         } catch (error) {
             next(error);
         }
-    };
+    }
 
-    static DeleteFighter = (req, res, next) => {
+    static async Delete(req, res, next) {
         try {
             const searchId = Number(req.params.id);
-            const index = fighters.findIndex((f) => f.id === searchId);
-            if (index === -1) {
-                const err = new Error("Fighter not found");
-                err.statusCode = 404;
-                throw err;
-            }
+            await prisma.fighter.delete({
+                where: { id: searchId },
+            });
 
-            fighters.splice(index, 1);
             return res.status(204).send();
         } catch (error) {
             next(error);
         }
-    };
-
+    }
 }
