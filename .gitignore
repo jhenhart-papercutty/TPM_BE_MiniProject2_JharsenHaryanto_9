@@ -1,5 +1,9 @@
 # Dependencies (for Week 2 maybe)
 node_modules/
+.agents/
+.claude/
+.cursor/
+.devin/
 
 # Environment variables
 .env
