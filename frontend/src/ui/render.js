@@ -3,6 +3,7 @@ import { FormatFighterOptionText, GetElementBadgeClass } from "../utils/helpers.
 // Select all the DOM element needed
 const statWinEl = document.querySelector("#stat-win");
 const statLoseEl = document.querySelector("#stat-lose");
+const statBattleEl = document.querySelector("#stat-battles")
 
 const arenaSideANameEl = document.querySelector("#arena-ally-name");
 const arenaSideAHpEl = document.querySelector("#arena-ally-hp");
@@ -27,20 +28,44 @@ const atkInputEl = document.querySelector("#input-atk");
 const formErrorEl = document.querySelector("#form-error");
 
 const fighterListEl = document.querySelector("#fighter-list");
-const filterButtonEls = document.querySelectorAll("[data-filter]");
-const saveStatusEl = document.querySelector("#save-status");
+const filterSelectEl = document.querySelector("#filter-type");
+const syncStatusEl = document.querySelector("#sync-status");
+
+// Badge map for the different variants, (for now) (TODO: Integrate this into type database)
+const badgeClassMap = {
+    Ally: "text-bg-primary",
+    Enemy: "text-bg-dark",
+    Boss: "text-bg-danger",
+    Mercenary: "text-bg-info",
+};
 
 // Render the win/loss statistics on the header
 export const RenderStats = ({ wins, losses }) => {
     statWinEl.textContent = `Wins: ${wins}`;
     statLoseEl.textContent = `Losses: ${losses}`;
+    statBattleEl.textContent = `Battle(s): ${wins+losses}`;
 };
 
-// Update which filter button is active
-export const UpdateFilterButtons = (activeFilter) => {
-    filterButtonEls.forEach((btnEl) => {
-        const isActive = btnEl.dataset.filter === activeFilter;
-        btnEl.classList.toggle("active", isActive);
+// Render the type selection dropdown
+export const RenderTypeOptions = (types) => {
+    typeInputEl.replaceChildren();
+    filterSelectEl.replaceChildren();
+
+    const allOptionEl = document.createElement("option");
+    allOptionEl.value = "All";
+    allOptionEl.textContent = "All Types";
+    filterSelectEl.appendChild(allOptionEl);
+
+    types.forEach(({ id, name }) => {
+        const formOptEl = document.createElement("option");
+        formOptEl.value = String(id);
+        formOptEl.textContent = name;
+        typeInputEl.appendChild(formOptEl);
+
+        const filterOptEl = document.createElement("option");
+        filterOptEl.value = name;
+        filterOptEl.textContent = name;
+        filterSelectEl.appendChild(filterOptEl);
     });
 };
 
@@ -84,8 +109,9 @@ export const RenderFighterList = (fighters, { onSelect, onEdit, onDelete }) => {
 
         // Character elemental advantage
         const spBadgeEl = document.createElement("span");
-        spBadgeEl.className = `badge ${GetElementBadgeClass(sp_atk)} ms-1`;
-        spBadgeEl.textContent = sp_atk;
+        const typeName = type?.name ?? "Unknown";
+        typeBadgeEl.className = `badge ${badgeClassMap[typeName] ?? "text-bg-secondary"} ms-1`;
+        typeBadgeEl.textContent = typeName;
 
         // Combined name, alignmment, and elemental rightward (inline)
         titleEl.append(typeBadgeEl, spBadgeEl);
@@ -169,7 +195,7 @@ export const RenderArenaHp = (sideA, sideB) => {
         const max = side.maxHp ?? side.hp;
         const percent = max > 0 ? Math.max(0, Math.round((current / max) * 100)) : 0;
 
-        nameEl.textContent = `${side.name} (${side.type} - ${side.sp_atk})`;
+        nameEl.textContent = `${side.name} (${side.type?.name ?? "Unknown"} - ${side.sp_atk})`;
         hpEl.textContent = `${current} / ${max} HP`;
         barEl.style.width = `${percent}%`;
     };
@@ -207,7 +233,7 @@ export const CloseFighterForm = () => {
 export const FillFighterForm = (fighter) => {
     fighterIdInputEl.value = String(fighter.id);
     nameInputEl.value = fighter.name;
-    typeInputEl.value = fighter.type;
+    typeInputEl.value = String(fighter.typeId);
     spAtkInputEl.value = fighter.sp_atk;
     hpInputEl.value = String(fighter.hp);
     atkInputEl.value = String(fighter.atk);
@@ -235,14 +261,14 @@ export const ShowFormError = (message) => {
 export const GetFormInputValues = () => ({
     id: fighterIdInputEl.value,
     name: nameInputEl.value,
-    type: typeInputEl.value,
+    typeId: typeInputEl.value,
     sp_atk: spAtkInputEl.value,
     hp: hpInputEl.value,
     atk: atkInputEl.value,
 });
 
-// Show the status during roster saving
-export const SetSaveStatus = (message, statusType = "muted") => {
-    saveStatusEl.textContent = message;
-    saveStatusEl.className = `small text-${statusType}`;
+// Show the status during roster syncing
+export const SetSyncStatus = (message, statusType = "muted") => {
+    syncStatusEl.textContent = message;
+    syncStatusEl.className = `small text-${statusType}`;
 };

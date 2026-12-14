@@ -1,108 +1,117 @@
-// Fighter Properties
+const API_BASE_URL = "http://localhost:3000/api";
 
-// Built in / default characters (2 enemies, and 2 team members)
-export const DEFAULT_FIGHTERS = [
-    // TODO: Balancing
-    {
-        id : 1,
-        name : "Sarah",
-        hp : 100,
-        atk : 20,
-        sp_atk : "Earth",
-        type : "Ally",
-    },
-    {
-        id : 2,
-        name : "Joreili",
-        hp : 200,
-        atk : 10,
-        sp_atk : "Fire",
-        type : "Ally",
-    },
-    {
-        id : 3,
-        name : "Goblino",
-        hp : 50,
-        atk : 5,
-        sp_atk : "Earth",
-        type : "Enemy",
-    },
-    {
-        id : 4,
-        name : "Kobolite",
-        hp : 25,
-        atk : 50,
-        sp_atk : "Fire",
-        type : "Enemy",
-    },
-];
+// Cached fighters to allow quick retrival of fighters and stuffs
+let cachedFighters = [];
+let cachedTypes = [];
+let stats = { wins: 0, losses: 0 };
 
-let activeFighters = DEFAULT_FIGHTERS.map((fighter) => ({...fighter}));
+// Internal helper template for all fetch() calls
+const RequestJson = async (url, options = {}) => {
+    const response = await fetch(url, {
+        headers: {
+            "Content-Type": "application/json",
+            ...options.headers,
+        },
+        ...options,
+    });
 
-// Win lose stats (useful later maybe in week 2)
-let stats = {
-    wins : 0,
-    losses : 0,
-}
+    if (response.status === 204) {
+        return null;
+    }
 
-//// Fighter Methods
+    const payload = await response.json();
+    if (!response.ok) {
+        // Skips all following code and goes straight to whatever lowest try-catch block exist
+        throw new Error(payload.message || `HTTP Error ${response.status}`);
+    }
 
-// !! Should perform a validation first on helpers before calling the two functions below
-export const AddFighter = ({ name, hp, atk, sp_atk, type }) => {
-    const newFighter = {
-        id : Date.now(),
-        name : String(name),
-        hp : Number(hp),
-        atk : Number(atk),
-        sp_atk : sp_atk,
-        type : type,
-    };
-
-    activeFighters.push(newFighter);
-    return {...newFighter};
+    return payload.data;
 };
 
-export const UpdateFighter = (id, updatedData) => {
-    const index = activeFighters.findIndex((fighter) => fighter.id === Number(id));
-    if (index === -1) return null;
-
-    activeFighters[index] = {
-        ...activeFighters[index],
-        ...updatedData,
-        hp: Number(updatedData.hp),
-        atk: Number(updatedData.atk),
-    };
-    return {...activeFighters[index]};
+// READ: Take all character types in database
+export const FetchAllTypes = async () => {
+    const types = await RequestJson(`${API_BASE_URL}/types`);
+    cachedTypes = types;
+    return types.map((t) => ({ ...t }));
 };
 
-// Deleting fighters incase they wanted to
-export const DeleteFighterWithId = (id) => {
-    activeFighters = activeFighters.filter((fighter) => fighter.id !== Number(id));
+// READ: Fetch fighter list with optional ?type= parameter (from character type)
+export const FetchFighters = async (filterType = "All") => {
+    // Ternary, if filter exist and not All then use the given filterType, else we treat empty like all
+    const query = 
+        filterType && filterType !== "All"
+            ? `?type=${encodeURIComponent(filterType)}`
+            : "";
+
+    const fighters = await RequestJson(`${API_BASE_URL}/fighters${query}`);
+
+    if (filterType === "All") {
+        cachedFighters = fighters;
+    }
+
+    return fighters.map((f) => ({ ...f }));
 };
 
+// Get a copy of the cached fighter
+export const GetCachedFighters = () => cachedFighters.map((f) => ({ ...f }));
 
-// Get Methods
-export const GetFighterWithId = (id) => {
-    const found = activeFighters.find((fighter) => fighter.id === Number(id));
-    return found ? {...found} : null;
+// Get one of the cached fighter
+export const GetFighterFromCacheById = (id) => {
+    const found = cachedFighters.find((f) => f.id === Number(id));
+    return found ? { ...found } : null;
 };
 
-export const GetAllFighter = () => activeFighters.map((fighter) => ({...fighter}));
+// CREATE: Send a new fighter to database via POST
+export const AddFighter = async ({ name, hp, atk, sp_atk, typeId }) => {
+    const created = await RequestJson(`${API_BASE_URL}/fighters`, {
+        method: "POST",
+        body: JSON.stringify({
+            name,
+            hp: Number(hp),
+            atk: Number(atk),
+            sp_atk,
+            typeId: Number(typeId),
+        }),
+    });
 
-export const GetFighterByFilter = (filterType = "All") => {
-    if(filterType === "All") return GetAllFighter();
-    return activeFighters
-            .filter((fighter) => fighter.type === filterType)
-            .map((fighter) => ({...fighter}));
+    // Store it for quick access, return it just in case
+    cachedFighters.push(created);
+    return { ...created };
 };
 
-// Stat Modification
-export const GetStats = () => ({...stats});
+// UPDATE: Update a fighter in database via PUT
+export const UpdateFighter = async (id, { name, hp, atk, sp_atk, typeId }) => {
+    
+    const updated = await RequestJson(`${API_BASE_URL}/fighters/${Number(id)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+            name,
+            hp: Number(hp),
+            atk: Number(atk),
+            sp_atk,
+            typeId: Number(typeId),
+        }),
+    });
 
-export const ResetState = () => {
-  activeFighters = DEFAULT_FIGHTERS.map((fighter) => ({ ...fighter }));
-  stats = { wins: 0, losses: 0 };
+    const index = cachedFighters.findIndex((f) => f.id === Number(id));
+    if (index !== -1) {
+        cachedFighters[index] = updated;
+    }
+
+    return { ...updated };
 };
+
+// DELETE: fighter from database via DELETE
+export const DeleteFighterWithId = async (id) => {
+    await RequestJson(`${API_BASE_URL}/fighters/${Number(id)}`, {
+        method: "DELETE",
+    });
+
+    cachedFighters = cachedFighters.filter((f) => f.id !== Number(id));
+};
+
+// Lokal arena statistics and updating it 
+export const GetStats = () => ({ ...stats });
 
 export const RecordBattleResult = (isWin) => {
     if (isWin) stats.wins += 1;

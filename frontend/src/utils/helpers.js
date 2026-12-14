@@ -1,4 +1,3 @@
-const CHAR_TYPES = ["Ally", "Enemy"];
 const CHAR_SPECIAL = ["Fire", "Water", "Earth"];
 
 const MIN_HP = 10;
@@ -14,17 +13,18 @@ const ELEMENT_ADVANTAGE = {
 };
 
 // Validate Character Modification before calling state.js function
-export const ValidateFighterInput = ({ name, hp, atk, sp_atk, type }) => {
+export const ValidateFighterInput = ({ name, hp, atk, sp_atk, typeId }) => {
     const cleanName = String(name ?? "").trim();
     const numericHp = Number(hp);
     const numericAtk = Number(atk);
+    const numericTypeId = Number(typeId);
 
     // Filter for every invalid scenario
     if (!cleanName) {
         return { isValid: false, errorMessage: "Fighter name cannot be empty." };
     }
-    if (!CHAR_TYPES.includes(type)) {
-        return { isValid: false, errorMessage: "Invalid fighter type selected." };
+    if (!Number.isInteger(numericTypeId) || numericTypeId <= 0) {
+        return { isValid: false, errorMessage: "Please select a valid character type." };
     }
     if (!CHAR_SPECIAL.includes(sp_atk)) {
         return { isValid: false, errorMessage: "Invalid element selected." };
@@ -70,5 +70,6 @@ export const GetElementBadgeClass = (spAtk) => {
 // Battleground picker text setup for a given fighter
 export const FormatFighterOptionText = (fighter) => {
     const { name, type, sp_atk, hp, atk } = fighter;
+    const typeName = type?.name ?? "Unknown"
     return `${name} (${type} - ${sp_atk} | HP: ${hp} | ATK: ${atk})`;
 };

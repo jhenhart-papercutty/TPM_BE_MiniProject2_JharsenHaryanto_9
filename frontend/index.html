@@ -22,11 +22,9 @@
         <small class="text-secondary">Text-Based Prototype - Vanilla JS (ES Modules)</small>
       </div>
       <div class="d-flex align-items-center gap-2">
+        <span class="badge text-bg-primary" id="stat-battles">Battle(s): 0</span>
         <span class="badge text-bg-success" id="stat-win">Win: 0</span>
         <span class="badge text-bg-danger" id="stat-lose">Loss: 0</span>
-        <button type="button" class="btn btn-outline-light btn-sm" id="btn-reset-data">
-          Reset Data
-        </button>
       </div>
     </div>
   </header>
@@ -141,10 +139,9 @@
 
               <div class="row g-2 mb-2">
                 <div class="col-6">
-                  <label for="input-faction" class="form-label small fw-semibold">Alignment</label>
+                  <label for="input-faction" class="form-label small fw-semibold">Type</label>
                   <select class="form-select form-select-sm" id="input-faction" required>
-                    <option value="Ally">Ally</option>
-                    <option value="Enemy">Enemy</option>
+                    <option value="">Loading character types...</option>
                   </select>
                 </div>
                 <div class="col-6">
@@ -204,20 +201,18 @@
         <section class="card shadow-sm" aria-label="Character List">
           <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span class="fw-semibold">Character List</span>
-            <div class="btn-group btn-group-sm" role="group" aria-label="Filter Karakter">
-              <button type="button" class="btn btn-outline-secondary active" data-filter="All">All</button>
-              <button type="button" class="btn btn-outline-secondary" data-filter="Ally">Ally</button>
-              <button type="button" class="btn btn-outline-secondary" data-filter="Enemy">Enemy</button>
-            </div>
+            <select id="filter-type" class="form-select form-select-sm w-auto" aria-label="Filter by Type">
+              <option value="all">All Types</option>
+            </select>
           </div>
 
           <div class="card-body">
             <!-- Placeholder list for the UI, dynamically added later -->
             <div class="vstack gap-2" id="fighter-list"> </div>
             <div class="card-footer bg-white d-flex justify-content-between align-items-center">
-              <small class="text-muted" id="save-status">Changes are currently stored in memory.</small>
-              <button type="button" class="btn btn-outline-success btn-sm" id="btn-save-roster">
-                Save Roster
+              <small class="text-muted" id="sync-status">Ready.</small>
+              <button type="button" class="btn btn-outline-success btn-sm" id="btn-refresh-roster">
+                Sync from Server
               </button>
             </div>
           </div>

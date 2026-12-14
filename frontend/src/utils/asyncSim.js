@@ -6,33 +6,6 @@ const SAVE_DELAY_MS = 800;
 // Timer berbasis Promise untuk simulasi proses non-blocking
 export const Delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Simulasi async simpan daftar karakter (untuk tombol Save Roster)
-export const SimulateSaveRoster = async (fighters) => {
-    try {
-        const message = await new Promise((resolve, reject) => {
-            setTimeout(() => {
-                if (!Array.isArray(fighters) || fighters.length === 0) {
-                    reject(new Error("Cannot save an empty roster."));
-                    return;
-                }
-
-                // Simulasi 30% kemungkinan server menolak/gagal memproses
-                const isServerError = Math.random() < 0.3;
-                if (isServerError) {
-                    reject(new Error("Server failed to save roster. Please try again."));
-                    return;
-                }
-
-                resolve(`Saved ${fighters.length} fighter(s) successfully.`);
-            }, SAVE_DELAY_MS);
-        });
-
-        return { isSuccess: true, message };
-    } catch (error) {
-        return { isSuccess: false, message: error.message };
-    }
-};
-
 // Simulasi pertarungan bertahap dengan async/await dan try...catch
 export const RunBattleSimulation = async (
     fighterA,

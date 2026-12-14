@@ -2,16 +2,16 @@
 import {
     AddFighter,
     DeleteFighterWithId,
-    GetAllFighter,
-    GetFighterByFilter,
-    GetFighterWithId,
+    FetchAllTypes,
+    FetchFighters,
+    GetCachedFighters,
+    GetFighterFromCacheById,
     GetStats,
     RecordBattleResult,
-    ResetState,
     UpdateFighter,
 } from "./data/state.js";
 import { ValidateFighterInput } from "./utils/helpers.js";
-import { RunBattleSimulation, SimulateSaveRoster } from "./utils/asyncSim.js";
+import { RunBattleSimulation } from "./utils/asyncSim.js";
 import {
     AppendCombatLog,
     ClearCombatLog,
@@ -23,10 +23,10 @@ import {
     RenderFighterDropdowns,
     RenderFighterList,
     RenderStats,
+    RenderTypeOptions,
     ResetFighterForm,
-    SetSaveStatus,
+    SetSyncStatus,
     ShowFormError,
-    UpdateFilterButtons,
 } from "./ui/render.js";
 // man.
 
@@ -41,16 +41,15 @@ let isBattling = false;
 const btnStartBattleEl = document.querySelector("#btn-start-battle-top");
 const btnResetBattleEl = document.querySelector("#btn-reset-battle");
 const btnClearLogEl = document.querySelector("#btn-clear-log");
-const btnResetDataEl = document.querySelector("#btn-reset-data");
 const btnToggleFormEl = document.querySelector("#btn-toggle-form");
 const btnCancelFormEl = document.querySelector("#btn-cancel-form");
-const btnSaveRosterEl = document.querySelector("#btn-save-roster");
+const btnRefreshRosterEl = document.querySelector("#btn-refresh-roster");
 
 const selectSideAEl = document.querySelector("#select-ally");
 const selectSideBEl = document.querySelector("#select-enemy");
+const filterSelectEl = document.querySelector("#filter-type");
 const fighterFormEl = document.querySelector("#fighter-form");
 const fighterFormWrapperEl = document.querySelector("#fighter-form-wrapper");
-const filterButtonEls = document.querySelectorAll("[data-filter]");
 
 // Update selections to ensure existing characters are selected
 const SyncSelectedSlots = (allFighters) => {
@@ -61,31 +60,44 @@ const SyncSelectedSlots = (allFighters) => {
     if (!hasB) selectedSideBId = allFighters[1]?.id ?? allFighters[0]?.id ?? null;
 };
 
-// Render a refreshed UI for the most up to date state
-const RefreshUI = () => {
-    const allFighters = GetAllFighter();
-    const filteredFighters = GetFighterByFilter(activeFilter);
-
+// Refactored and broke up Refresh UIs
+const RenderArenaAndDropdowns = () => {
+    const allFighters = GetCachedFighters();
     SyncSelectedSlots(allFighters);
-    UpdateFilterButtons(activeFilter);
     RenderStats(GetStats());
     RenderFighterDropdowns(allFighters, selectedSideAId, selectedSideBId);
 
-    const sideA = selectedSideAId ? GetFighterWithId(selectedSideAId) : null;
-    const sideB = selectedSideBId ? GetFighterWithId(selectedSideBId) : null;
+    const sideA = selectedSideAId ? GetFighterFromCacheById(selectedSideAId) : null;
+    const sideB = selectedSideBId ? GetFighterFromCacheById(selectedSideBId) : null;
     RenderArenaHp(sideA, sideB);
+};
 
-    RenderFighterList(filteredFighters, {
-        onSelect: HandleSelectFromList,
-        onEdit: HandleEditFighter,
-        onDelete: HandleDeleteFighter,
-    });
+const LoadAndRenderRoster = async () => {
+    SetSyncStatus("Loading roster from server...", "secondary");
+    try {
+        // Maintain a full cache of fighters even when filter is not All
+        if (activeFilter !== "All") {
+            await FetchFighters("All");
+        }
+        const displayedFighters = await FetchFighters(activeFilter);
+
+        RenderArenaAndDropdowns();
+        RenderFighterList(displayedFighters, {
+            onSelect: HandleSelectFromList,
+            onEdit: HandleEditFighter,
+            onDelete: HandleDeleteFighter,
+        });
+        SetSyncStatus(`Synced (${displayedFighters.length} fighter(s) shown).`, "success");
+    } catch (error) {
+        SetSyncStatus(`Failed to sync: ${error.message}`, "danger");
+        AppendCombatLog(`[ERROR] ${error.message}`, "system");
+    }
 };
 
 // Select button handler for character selection (interchangeably filling Slot A and Slot B)
 const HandleSelectFromList = (id) => {
     if (isBattling) return;
-    const fighter = GetFighterWithId(id);
+    const fighter = GetFighterFromCacheById(id);
     if (!fighter) return;
 
     if (isNextSelectSideA) {
@@ -97,38 +109,43 @@ const HandleSelectFromList = (id) => {
     }
 
     isNextSelectSideA = !isNextSelectSideA;
-    RefreshUI();
+    RenderArenaAndDropdowns();
 };
 
 // Handle the beginning of edit interaction
 const HandleEditFighter = (id) => {
     if (isBattling) return;
-    const fighter = GetFighterWithId(id);
+    const fighter = GetFighterFromCacheById(id);
     if (fighter) {
         FillFighterForm(fighter);
     }
 };
 
 // Handle character deletion
-const HandleDeleteFighter = (id) => {
+const HandleDeleteFighter = async (id) => {
     if (isBattling) return;
-    const fighter = GetFighterWithId(id);
-    DeleteFighterWithId(id);
-    if (fighter) {
-        AppendCombatLog(`[SYSTEM] Removed ${fighter.name} from roster.`, "system");
+    SetSyncStatus("Deleting fighter...", "secondary");
+    try {
+        const fighter = GetFighterFromCacheById(id);
+        await DeleteFighterWithId(id);
+        if (fighter) {
+            AppendCombatLog(`[SYSTEM] Removed ${fighter.name} from database.`, "system");
+        }
+        await LoadAndRenderRoster();
+    } catch (error) {
+        SetSyncStatus(`Delete failed: ${error.message}`, "danger");
     }
-    RefreshUI();
 };
 
 // Character Form Submit Handler (Add / Edit)
-const HandleFormSubmit = (event) => {
+const HandleFormSubmit = async (event) => {
     event.preventDefault();
     if (isBattling) return;
 
-    const { id, name, type, sp_atk, hp, atk } = GetFormInputValues();
+    const { id, name, typeId, sp_atk, hp, atk } = GetFormInputValues();
     const { isValid, errorMessage } = ValidateFighterInput({
         name,
-        type,
+        typeId,
         sp_atk,
         hp,
         atk,
@@ -140,25 +157,31 @@ const HandleFormSubmit = (event) => {
     }
 
     const cleanName = name.trim();
+    SetSyncStatus("Saving to database...", "secondary");
 
-    // Undefined/null id implies new characters
-    if (id) {
-        UpdateFighter(id, { name: cleanName, type, sp_atk, hp, atk });
-        AppendCombatLog(`[SYSTEM] Updated fighter: ${cleanName}.`, "system");
-    } else {
-        AddFighter( {name: cleanName, hp, atk, sp_atk, type} );
-        AppendCombatLog(`[SYSTEM] Added new fighter: ${cleanName}.`, "system");
+    try {
+        // Undefined/null id implies new characters
+        if (id) {
+            await UpdateFighter(id, { name: cleanName, typeId, sp_atk, hp, atk });
+            AppendCombatLog(`[SYSTEM] Updated fighter: ${cleanName}.`, "system");
+        } else {
+            await AddFighter({ name: cleanName, hp, atk, sp_atk, typeId });
+            AppendCombatLog(`[SYSTEM] Added new fighter: ${cleanName}.`, "system");
+        }
+
+        ResetFighterForm();
+        CloseFighterForm();
+        await LoadAndRenderRoster();
+    } catch (error) {
+        ShowFormError(error.message);
+        SetSyncStatus(`Save failed: ${error.message}`, "danger");
     }
-
-    ResetFighterForm();
-    CloseFighterForm()
-    RefreshUI();
 };
 
 const HandleBattleReset = () => {
     if (isBattling) return;
 
-    RefreshUI();
+    RenderArenaAndDropdowns();
 }
 
 // Start Battle Handler (Async)
@@ -170,8 +193,8 @@ const HandleStartBattle = async () => {
     btnResetBattleEl.disabled = true;
 
     try {
-        const fighterA = GetFighterWithId(selectedSideAId);
-        const fighterB = GetFighterWithId(selectedSideBId);
+        const fighterA = GetFighterFromCacheById(selectedSideAId);
+        const fighterB = GetFighterFromCacheById(selectedSideBId);
 
         const result = await RunBattleSimulation(fighterA, fighterB, {
             onLog: AppendCombatLog,
@@ -189,18 +212,8 @@ const HandleStartBattle = async () => {
     }
 };
 
-// Saving Handler (Async)
-const HandleSaveRoster = async () => {
-    btnSaveRosterEl.disabled = true;
-    SetSaveStatus("Saving roster to server...", "secondary");
-
-    const result = await SimulateSaveRoster(GetAllFighter());
-    SetSaveStatus(result.message, result.isSuccess ? "success" : "danger");
-    btnSaveRosterEl.disabled = false;
-};
-
 // Attach all the event listeners
-const InitApp = () => {
+const InitApp = async () => {
     fighterFormEl.addEventListener("submit", HandleFormSubmit);
 
     btnToggleFormEl.addEventListener("click", () => {
@@ -215,19 +228,17 @@ const InitApp = () => {
 
     selectSideAEl.addEventListener("change", (event) => {
         selectedSideAId = Number(event.target.value);
-        RefreshUI();
+        RenderArenaAndDropdowns();
     });
 
     selectSideBEl.addEventListener("change", (event) => {
         selectedSideBId = Number(event.target.value);
-        RefreshUI();
+        RenderArenaAndDropdowns();
     });
 
-    filterButtonEls.forEach((btnEl) => {
-        btnEl.addEventListener("click", () => {
-            activeFilter = btnEl.dataset.filter;
-            RefreshUI();
-        });
+    filterSelectEl.addEventListener("change", async (event) => {
+        activeFilter = event.target.value;
+        await LoadAndRenderRoster();
     });
 
     // Start button listeners
@@ -238,23 +249,30 @@ const InitApp = () => {
         if (!isBattling) ClearCombatLog();
     });
 
-    btnResetDataEl.addEventListener("click", () => {
-        if (isBattling) return;
-        ResetState();
-        activeFilter = "All";
-        ResetFighterForm();
-        ClearCombatLog();
-        SetSaveStatus("Roster reset to default.", "muted");
-        RefreshUI();
-    });
-
-    if (btnSaveRosterEl) {
-        btnSaveRosterEl.addEventListener("click", HandleSaveRoster);
-    }
-
+    btnRefreshRosterEl.addEventListener("click", async () => {
+            if (isBattling) return;
+            try {
+                const types = await FetchAllTypes();
+                RenderTypeOptions(types);
+                filterSelectEl.value = activeFilter;
+                await LoadAndRenderRoster();
+            } catch (error) {
+                SetSyncStatus(`Refresh failed: ${error.message}`, "danger");
+            }
+        });
+    
     ClearCombatLog();
     CloseFighterForm();
-    RefreshUI();
+
+    try {
+        SetSyncStatus("Connecting to server...", "secondary");
+        const types = await FetchAllTypes();
+        RenderTypeOptions(types);
+        await LoadAndRenderRoster();
+    } catch (error) {
+        SetSyncStatus(`Server offline: ${error.message}`, "danger");
+        AppendCombatLog("[ERROR] Cannot connect to backend. Make sure Express server is running.", "system");
+    }
 };
 
 InitApp();
